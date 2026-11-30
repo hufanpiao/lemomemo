@@ -128,37 +128,55 @@ test.describe('R-495 记住的事', () => {
     await page.getByTestId('chat-memo-view').click();
     await expect(rows).toHaveCount(2, { timeout: 10_000 });
 
-    await rows.first().getByRole('button').click();
-    await expect(rows).toHaveCount(1);
-    const toast = page.getByTestId('chat-mem-toast');
-    await expect(toast).toBeVisible();
-    // 11-30 CI webkit（bc03356、d702d8d 两次、四次尝试全挂，本机两种浏览器各 5 遍都过）：撤销按钮一直“not stable”，
-    // 点不动以后再量已经晚了（提示条到点自己收起，20 帧都是“无”）。改成提示条一出现就逐帧记：位置、悬停、正在跑的动画，
-    // 点不动时把记录（相同的连续帧合并）打进报错，下次挂了按这个定根因
+    // 11-30 CI webkit（bc03356、d702d8d、5da5ff8 三次运行、六次尝试全挂，本机两种浏览器各 5 遍都过）：撤销按钮一直“not stable”。
+    // 5da5ff8 的诊断：提示条出现后第一帧画面 2.4 秒才来，倒计时动画进度停在 0，之后位置一直没变——按钮没在动，是页面不出帧。
+    // 这一版分清两种可能：主线程被 JS 堵住（定时器也断档）还是只是画面不刷新（定时器照常走）；从点删除那一刻就开始记，
+    // 帧间隔、定时器间隔超过 100ms 的记下来，提示条位置变化也记；点不动时打进报错
     await page.evaluate(() => {
       const w = window as Window & { __toastLog?: string[] };
       const log: string[] = [];
       w.__toastLog = log;
       const t0 = performance.now();
+      const now = (): number => Math.round(performance.now() - t0);
       const f = (r?: DOMRect) => (r ? `${r.left.toFixed(1)},${r.top.toFixed(1)} ${r.width.toFixed(1)}x${r.height.toFixed(1)}` : '无');
-      let last = '';
+      let muts = 0;
+      const mo = new MutationObserver((l) => { muts += l.length; });
+      mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+      let lastFrame = performance.now();
+      let lastPos = '';
       const tick = (): void => {
+        const gap = performance.now() - lastFrame;
+        lastFrame = performance.now();
         const t = document.querySelector<HTMLElement>('[data-testid="chat-mem-toast"]');
-        const b = document.querySelector('[data-testid="chat-mem-toast-undo"]');
-        const anims = t ? t.getAnimations({ subtree: true }).map((a) => `${(a as CSSAnimation).animationName ?? a.constructor.name}/${a.playState}/${Math.round(Number(a.currentTime ?? 0))}`).join(',') : '';
-        const line = `条 ${f(t?.getBoundingClientRect())} 钮 ${f(b?.getBoundingClientRect())} 悬停 ${t?.matches(':hover') ? '是' : '否'} 动画 ${anims || '无'} transform ${t ? getComputedStyle(t).transform : '-'}`;
-        const ms = Math.round(performance.now() - t0);
-        if (line.replace(/\/\d+(?=,|\s|$)/g, '') !== last.replace(/\/\d+(?=,|\s|$)/g, '')) log.push(`${ms}ms ${line}`);
-        last = line;
-        if (ms < 6000) requestAnimationFrame(tick);
+        const pos = `条 ${f(t?.getBoundingClientRect())} 钮 ${f(document.querySelector('[data-testid="chat-mem-toast-undo"]')?.getBoundingClientRect())}`;
+        if (gap > 100) log.push(`${now()}ms 帧断档 ${Math.round(gap)}ms（期间 DOM 变动 ${muts} 次，${document.visibilityState}）`);
+        if (pos !== lastPos) {
+          const anims = t ? t.getAnimations({ subtree: true }).map((a) => `${(a as CSSAnimation).animationName ?? a.constructor.name}/${a.playState}/${Math.round(Number(a.currentTime ?? 0))}`).join(',') : '';
+          log.push(`${now()}ms ${pos} 动画 ${anims || '无'}`);
+          lastPos = pos;
+        }
+        muts = 0;
+        if (now() < 8000) requestAnimationFrame(tick);
+        else mo.disconnect();
       };
       requestAnimationFrame(tick);
+      let lastTimer = performance.now();
+      const iv = setInterval(() => {
+        const gap = performance.now() - lastTimer;
+        lastTimer = performance.now();
+        if (gap > 100) log.push(`${now()}ms 定时器断档 ${Math.round(gap)}ms`);
+        if (now() > 8000) clearInterval(iv);
+      }, 16);
     });
+    await rows.first().getByRole('button').click();
+    await expect(rows).toHaveCount(1);
+    const toast = page.getByTestId('chat-mem-toast');
+    await expect(toast).toBeVisible();
     await toast.getByRole('button', { name: '撤销' }).click({ timeout: 8_000 }).catch(async (e: unknown) => {
       const diag = await page.evaluate(() => {
         const dock = getComputedStyle(document.documentElement).getPropertyValue('--dock-bottom');
         const log = (window as Window & { __toastLog?: string[] }).__toastLog ?? [];
-        return `dock-bottom=${dock} inner=${innerHeight} focus=${document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName}\n${log.slice(0, 40).join('\n')}`;
+        return `dock-bottom=${dock} inner=${innerHeight} focus=${document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName}\n${log.slice(0, 50).join('\n')}`;
       });
       throw new Error(`撤销按钮点不动：\n${diag}\n${String(e)}`);
     });
