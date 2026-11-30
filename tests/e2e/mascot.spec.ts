@@ -269,7 +269,10 @@ test('⑨b 点进二级页：切页快照里吉祥物还有画面，不空一下
       const live = document.querySelector('[data-testid="mascot"] canvas')?.getBoundingClientRect();
       const fmt = (b?: DOMRect) => (b ? `${b.left.toFixed(2)},${b.top.toFixed(2)} ${b.width.toFixed(2)}x${b.height.toFixed(2)}` : '无');
       const diag = `点前真画布 ${fmt(real)}｜按下时真画布 ${fmt(down)}｜快照时真画布 ${fmt(live)}｜快照画布 ${fmt(r)}｜页头高 ${head0.toFixed(2)}→${head().toFixed(2)}｜天气胶囊 ${document.querySelector('[data-testid^="weather"]') ? '有' : '无'}｜静态图 ${document.querySelector('[data-testid="mascot"] img') ? '有' : '无'}`;
-      w.__ghost = { px, dx: Math.abs(r.left - real.left), dy: Math.abs(r.top - real.top), diag };
+      // 11-30：CI 四次失败（a67201a、cd5af5d、4461ee0、bc03356）诊断都是点前 71.43、按下时 69.03～69.32、快照 = 按下时，
+      // 说明点之前吉祥物自己还在挪约 2px，快照和真页面没有差；参照改成按下那一刻的真画布（没量到才退回点前）
+      const ref = down ?? real;
+      w.__ghost = { px, dx: Math.abs(r.left - ref.left), dy: Math.abs(r.top - ref.top), diag };
       mo.disconnect();
     });
     mo.observe(document.documentElement, { childList: true, subtree: true });

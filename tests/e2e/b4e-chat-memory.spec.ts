@@ -132,7 +132,24 @@ test.describe('R-495 记住的事', () => {
     await expect(rows).toHaveCount(1);
     const toast = page.getByTestId('chat-mem-toast');
     await expect(toast).toBeVisible();
-    await toast.getByRole('button', { name: '撤销' }).click();
+    // 11-30 CI（bc03356）webkit 一次：撤销按钮 120 秒一直“not stable”，本机两种浏览器各 5 遍复现不出来。
+    // 先留诊断：点不动时量 20 帧提示条、按钮的位置和 --dock-bottom，打进报错，下次挂了按这个定根因
+    await toast.getByRole('button', { name: '撤销' }).click({ timeout: 20_000 }).catch(async (e: unknown) => {
+      const diag = await page.evaluate(async () => {
+        const out: string[] = [];
+        for (let i = 0; i < 20; i += 1) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const t = document.querySelector('[data-testid="chat-mem-toast"]')?.getBoundingClientRect();
+          const b = document.querySelector('[data-testid="chat-mem-toast-undo"]')?.getBoundingClientRect();
+          const f = (r?: DOMRect) => (r ? `${r.left.toFixed(1)},${r.top.toFixed(1)} ${r.width.toFixed(1)}x${r.height.toFixed(1)}` : '无');
+          out.push(`${i}: 条 ${f(t)} 钮 ${f(b)}`);
+        }
+        const dock = getComputedStyle(document.documentElement).getPropertyValue('--dock-bottom');
+        const vv = window.visualViewport;
+        return `dock-bottom=${dock} inner=${innerHeight} vv=${vv ? `${vv.height.toFixed(1)}@${vv.offsetTop.toFixed(1)}` : '无'} focus=${document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName}\n${out.join('\n')}`;
+      });
+      throw new Error(`撤销按钮点不动：\n${diag}\n${String(e)}`);
+    });
     await expect(rows).toHaveCount(2);
     expect(fake.ops.filter((o) => o !== 'list')).toEqual(['delete', 'undo']);
 
