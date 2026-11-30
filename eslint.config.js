@@ -384,10 +384,9 @@ export default tseslint.config(
       'docs/**',
       'assets/**',
       'data/**',
-      // exe：只忽略编译产物和 Turnstile 探针；desktop/src-tauri/scripts 下的脚本照常检查（代码审查 S7）
+      // exe：只忽略编译产物；desktop/src-tauri/scripts 下的脚本照常检查（代码审查 S7）。Turnstile 探针 11-30 已删
       'desktop/src-tauri/target/**',
       'desktop/src-tauri/gen/**',
-      'desktop/turnstile-probe/**',
       'tests/arch-fixtures/**', // 违规样例：只在 tests/arch 里用虚拟路径过 ESLint
       'supabase/functions/_shared/gen/**',
       '.compat-base/**', // 旧版契约测试临时取出的基线用例（tests/compat/run-compat.ts）

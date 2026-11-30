@@ -1,3 +1,0 @@
-# Tauri 编译产物（根 .gitignore 只忽略正式壳 desktop/src-tauri 的）
-src-tauri/target/
-src-tauri/gen/
