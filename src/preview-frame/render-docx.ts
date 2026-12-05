@@ -30,7 +30,8 @@ export async function render(root: HTMLElement, bytes: ArrayBuffer, post: Post):
   });
   const box = document.createElement('div');
   box.className = 'pv-docx';
-  box.append(clean);
+  // DOMPurify 3.5 起 RETURN_DOM_FRAGMENT 的类型带 null（净化不出东西时）；没有就留空框，页数按 1 算
+  if (clean !== null) box.append(clean);
   root.append(box);
   const pages = Math.max(1, box.querySelectorAll('section.docx').length);
   let zoom = 100;
