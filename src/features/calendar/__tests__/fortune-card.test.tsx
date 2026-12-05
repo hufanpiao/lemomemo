@@ -292,6 +292,14 @@ describe('今日运势卡', () => {
 });
 
 describe('日历页上的位置', () => {
+  // 日历页默认选中“今天”：不固定日期的话，真实日期一出 2026-11（12 月起）选中那天就不在这个月，清单面板不出现
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-21T10:00:00+09:00'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   it('选中那天清单面板最上面是运势卡（按需加载），黄历宜忌卡已经删掉；标题行只写日期和星期', async () => {
     window.history.replaceState(null, '', '/app/#/cal/month/2026-11');
     render(<CalendarPage />);

@@ -355,17 +355,17 @@ describe('build/check_contrast.py：真仓库的清单和皮肤', () => {
   });
 
   it.each([
-    // [主题, 清单 id, 视觉稿“对比度实测”的数]：11-15 暖黑（R-432）后视觉稿那张表四列按当前令牌、用本脚本的算法整表重算，两边取同一个两位小数，差 0.005 以内算对上
+    // [主题, 清单 id, 视觉稿“对比度实测”的数]：12-05 今天页底色换 E 后玻璃两列重算；11-15 暖黑（R-432）后视觉稿那张表四列按当前令牌、用本脚本的算法整表重算，两边取同一个两位小数，差 0.005 以内算对上
     ['simple-light', 'text2-login', 5.48],
     ['simple-dark', 'text2-login', 5.13],
-    ['glass-light', 'text-screen', 12.91],
+    ['glass-light', 'text-screen', 11.92],
     ['glass-light', 'sheet-text', 11.86],
     ['glass-light', 'k-title', 12.07],
-    ['glass-light', 'p1s-screen', 3.37],
-    ['glass-light', 'late-red', 4.67],
-    ['glass-dark', 'late-red', 4.52],
+    ['glass-light', 'p1s-screen', 3.11],
+    ['glass-light', 'late-red', 4.85],
+    ['glass-dark', 'late-red', 4.59],
     ['glass-dark', 'sheet-text2', 4.54],
-    ['glass-dark', 'p4s-screen', 4.52],
+    ['glass-dark', 'p4s-screen', 4.58],
     ['simple-light', 'on-p2', 10.12],
   ])('%s %s 和视觉稿一致（%s）', (theme, id, want) => {
     const r = one(report, theme, id);
