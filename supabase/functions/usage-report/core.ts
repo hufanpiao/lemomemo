@@ -19,8 +19,13 @@ export interface PendingDeletionRow {
   purge_started_at: string | null;
 }
 
-/** 旁路读取（发信量、孤儿用户、安全计数）各自单独计时，比整轮的 DB_TIMEOUT_MS 短：到点那一项给 null，心跳那几项照常回 200 */
-export const SIDE_TIMEOUT_MS = 2_000;
+/**
+ * 旁路读取（发信量、孤儿用户、安全计数）各自单独计时，比整轮的 DB_TIMEOUT_MS 短：到点那一项给 null，心跳那几项照常回 200。
+ * 12-17 从 2 秒放宽到 4 秒：线上的“读不到”反复只坏一次检查（15 分钟）、下一轮自己好，
+ * 多半出在整点和半点（那一分钟同时跑的定时任务最多）——是偶尔慢过 2 秒，不是真读不了。
+ * 旁路读取和心跳那几项同时开始，整轮最长仍是 DB_TIMEOUT_MS（5 秒），在 lemo-ops 调用的 10 秒超时以内。
+ */
+export const SIDE_TIMEOUT_MS = 4_000;
 
 /**
  * 发信量（架构 15.6 第 4d 条 ①、0.38 第 12 条），两个数口径和来源不同：

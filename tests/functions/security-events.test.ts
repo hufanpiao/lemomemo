@@ -2,6 +2,7 @@
 // 数据库那一半在 supabase/tests/rls/47_session_fate.test.sql。
 import { describe, expect, it, vi } from 'vitest';
 import { handle, securityFromRpc, type Deps, type UsageDb } from '../../supabase/functions/usage-report/core.ts';
+import { UNREADABLE_MIN_ROUNDS } from '../../workers/lemo-ops/src/alerts.ts';
 import { evaluateHeartbeat, evaluateSecurity, parseHeartbeatReport } from '../../workers/lemo-ops/src/rules.ts';
 
 const SECRET = 'test-ops-secret-xxxxxxxxxxxxxxxxxxxxxx';
@@ -44,7 +45,9 @@ describe('lemo-ops：security_events 告警', () => {
     const both = evaluateSecurity({ sfate_capped: 3, pw_revoke_failed: 1 });
     expect(both.active.map((i) => i.key)).toEqual(['security:sfate-capped', 'security:pwrevoke-fail']);
     expect(both.active.every((i) => !/\d/.test(i.title))).toBe(true);
-    expect(evaluateSecurity(null)).toEqual({ active: [expect.objectContaining({ key: 'security:unreadable' })], scopes: ['security:unreadable'] });
+    // 读不到连续 2 轮才发信（12-17）；真的计数大于 0 那两件不带宽限期，照旧当轮就发
+    expect(evaluateSecurity(null)).toEqual({ active: [expect.objectContaining({ key: 'security:unreadable', minRounds: UNREADABLE_MIN_ROUNDS })], scopes: ['security:unreadable'] });
+    expect(both.active.map((i) => i.minRounds)).toEqual([undefined, undefined]);
   });
   it('没带键：security: 整组进 drop；形状不对降级成 null、不连累整份返回体', () => {
     expect(evaluateHeartbeat(parsed(BASE), []).drop).toContain('security:');

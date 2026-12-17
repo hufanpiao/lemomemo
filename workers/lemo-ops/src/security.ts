@@ -1,6 +1,7 @@
 // lemo-ops 的安全计数规则（R-382 复审建议 3，架构 6.1）：usage-report {part: heartbeat} 返回体的 security_events
 // （读 private.security_events()：最近 15 分钟 sfate-capped、pwrevoke-fail 两个计数，迁移 20261111120000）的校验和判断。
 // 只做纯计算；rules.ts 调这里，去重和发信在 alerts.ts。读不到时只报“读不到”，原来两件的状态留着（同 orphans.ts）。
+import { UNREADABLE_MIN_ROUNDS, UNREADABLE_MIN_ROUNDS_LINE } from './alerts.ts';
 import type { Evaluation, Issue } from './rules.ts';
 import { isCount, isObj } from './guards.ts';
 
@@ -22,11 +23,15 @@ export const SECURITY_SFATE = 'security:sfate-capped';
 export const SECURITY_PWREVOKE = 'security:pwrevoke-fail';
 export const SECURITY_UNREADABLE = 'security:unreadable';
 
-/** 任一计数大于 0 就告警；标题不带个数（个数变了不算情况有变）；正文不带账号标识 */
+/**
+ * 任一计数大于 0 就告警；标题不带个数（个数变了不算情况有变）；正文不带账号标识。
+ * “读不到”连续 UNREADABLE_MIN_ROUNDS 轮才发信（alerts.ts）。注意：计数只看最近 15 分钟，读不到的那一轮那 15 分钟的计数之后不会补读，
+ * 只坏一轮时邮件里看不到这一段空窗，要查看 usage-report 的函数日志（security:timeout、security:error）。
+ */
 export function evaluateSecurity(s: SecurityReport | null): Evaluation {
   if (s === null) {
     return {
-      active: [{ key: SECURITY_UNREADABLE, title: '安全计数读不到', lines: ['usage-report 这一轮没读到 private.security_events()，session_fate 总闸和改密码吊销的告警暂时失效。', '请看 usage-report 的函数日志（security:error、security:timeout 或 security:bad_data）。'] }],
+      active: [{ key: SECURITY_UNREADABLE, title: '安全计数读不到', lines: ['usage-report 这一轮没读到 private.security_events()，session_fate 总闸和改密码吊销的告警暂时失效。', '请看 usage-report 的函数日志（security:error、security:timeout 或 security:bad_data）。', UNREADABLE_MIN_ROUNDS_LINE], minRounds: UNREADABLE_MIN_ROUNDS }],
       scopes: [SECURITY_UNREADABLE],
     };
   }

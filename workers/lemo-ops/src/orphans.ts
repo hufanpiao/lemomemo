@@ -1,6 +1,7 @@
 // lemo-ops 的“没有 profile 的 auth 用户”规则（接手清单 ORPHAN-alert；架构 0.38 第 29 条）。从 rules.ts 拆出（免得超 300 行）：
 // usage-report {part: heartbeat} 返回体的 orphan_users（读 private.orphan_auth_users()，迁移 20261031160000）的校验和判断。
 // 只做纯计算；rules.ts 的 parseHeartbeatReport、evaluateHeartbeat 调这里，去重和发信在 alerts.ts。
+import { UNREADABLE_MIN_ROUNDS, UNREADABLE_MIN_ROUNDS_LINE } from './alerts.ts';
 import type { Evaluation, Issue } from './rules.ts';
 import { isCount, isNum, isObj } from './guards.ts';
 import { fmtAge } from './stamp.ts';
@@ -30,12 +31,13 @@ export const ORPHAN_UNREADABLE = 'orphan:unreadable';
  * 没有 profile 的 auth 用户（ORPHAN-alert；架构 0.38 第 29 条）：大于 0 就告警。
  * 标题不带个数（个数变了不算“情况有变”反复发；去重和冷却照 alerts.ts 的通用做法：同一个 key 6 小时内只发一次，消失后发“已恢复”）。
  * 读不到的那一轮只查“读不到”这一件，orphan:users 的状态原样留着（不能因为读不到就报“已恢复”）——和发信量同一个做法。
+ * “读不到”连续 UNREADABLE_MIN_ROUNDS 轮才发信（alerts.ts）：只坏一轮的多半是那一次读超时，不值得一封告警加一封“已恢复”。
  * 正文只写个数和最近一个距今多久，不写 id、邮箱；核对办法在上线与回滚手册第八节（同 invite-signup/core.ts 里 orphan_suspect 处的注释）。
  */
 export function evaluateOrphans(o: OrphanReport | null): Evaluation {
   if (o === null) {
     return {
-      active: [{ key: ORPHAN_UNREADABLE, title: '没有资料的账号数读不到', lines: ['usage-report 这一轮没读到“没有 profile 的 auth 用户”数，这项告警暂时失效。', '心跳等其他检查不受影响；请看 usage-report 的函数日志（orphans:error、orphans:timeout 或 orphans:bad_data）。'] }],
+      active: [{ key: ORPHAN_UNREADABLE, title: '没有资料的账号数读不到', lines: ['usage-report 这一轮没读到“没有 profile 的 auth 用户”数，这项告警暂时失效。', '心跳等其他检查不受影响；请看 usage-report 的函数日志（orphans:error、orphans:timeout 或 orphans:bad_data）。', UNREADABLE_MIN_ROUNDS_LINE], minRounds: UNREADABLE_MIN_ROUNDS }],
       scopes: [ORPHAN_UNREADABLE],
     };
   }
