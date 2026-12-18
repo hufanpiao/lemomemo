@@ -2,6 +2,7 @@
 // 只做纯计算：把 usage-report 的返回变成“现在有哪些事”，不发信、不读写状态（发信和去重在 alerts.ts）。
 // usage-report 只报“距今多少秒”，阈值只写在这里一处。
 
+import { UNREADABLE_MIN_ROUNDS, UNREADABLE_MIN_ROUNDS_LINE } from './alerts.ts';
 import { evaluateBackupPullDetail } from './backup-pull.ts';
 import { isCount, isNum, isObj } from './guards.ts';
 import { evaluateOrphans, parseOrphans, SCOPE_ORPHAN, type OrphanReport } from './orphans.ts';
@@ -23,7 +24,7 @@ export interface Issue {
   title: string;
   /** 邮件正文的几行：只写名字、时长、个数，不写用户内容、不写 user_id、不写 SQL */
   lines: string[];
-  /** 连续出现几轮才第一次发（宽限期；不写按 1）。R-270 线上版本比对用 2：发布中途、一次性网络抖动不报 */
+  /** 连续出现几轮才第一次发（宽限期；不写按 1）。R-270 线上版本比对用 2：发布中途、一次性网络抖动不报；三项“读不到”也用 2（alerts.ts 的 UNREADABLE_MIN_ROUNDS） */
   minRounds?: number;
 }
 
@@ -212,6 +213,7 @@ export const MAIL_RESEND_UNREADABLE = 'mail:resend-unreadable';
 /**
  * 发信量（0.38 第 12 条）。标题不带数字（数字每轮变，带进标题会被当成“情况有变”反复发）。
  * 范围：读不到的那一轮只查“读不到”这一件，mail:hour、mail:day 的状态原样留着（不能因为读不到就报“已恢复”）；
+ * “读不到”连续 UNREADABLE_MIN_ROUNDS 轮才发信（alerts.ts）：只坏一轮的多半是那一次读超时，不值得一封告警加一封“已恢复”；
  * resend_24h 没接（null、没有 resend_unreadable）时 mail:day 不查、留下的状态悄悄删掉；
  * Resend 那项读不到（resend_unreadable）时和 auth_1h 读不到一个做法：报“Resend 用量读不到”，mail:hour 照常判，
  * mail:day 原样留着（不判已恢复、不删），读到后照常判（OPS-mail-sugg ②）。
@@ -221,7 +223,7 @@ export const MAIL_RESEND_UNREADABLE = 'mail:resend-unreadable';
 export function evaluateAuthMail(am: AuthMailReport | null): Evaluation {
   if (am === null) {
     return {
-      active: [{ key: MAIL_UNREADABLE, title: '发信量读不到', lines: ['usage-report 这一轮没读到发信量，发信量告警暂时失效。', '心跳等其他检查不受影响；请看 usage-report 的函数日志（auth_mail:error、auth_mail:timeout 或 auth_mail:bad_data）。', 'auth_mail:timeout 反复出现时可能是表太大，见上线与回滚手册“auth.audit_log_entries 的增长和清理”。'] }],
+      active: [{ key: MAIL_UNREADABLE, title: '发信量读不到', lines: ['usage-report 这一轮没读到发信量，发信量告警暂时失效。', '心跳等其他检查不受影响；请看 usage-report 的函数日志（auth_mail:error、auth_mail:timeout 或 auth_mail:bad_data）。', 'auth_mail:timeout 反复出现时可能是表太大，见上线与回滚手册“auth.audit_log_entries 的增长和清理”。', UNREADABLE_MIN_ROUNDS_LINE], minRounds: UNREADABLE_MIN_ROUNDS }],
       scopes: [MAIL_UNREADABLE],
     };
   }

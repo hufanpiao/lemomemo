@@ -300,6 +300,7 @@ describe('发信量 auth_mail（TC-B1-119 ⑤；架构 0.38 第 12 条；审查�
     expect(b['heartbeats']).toHaveLength(1);
     expect(log.mock.calls).toEqual([['auth_mail:timeout']]);
     expect(aborted).toBe(true);
+    expect(SIDE_TIMEOUT_MS).toBe(4_000);   // 12-17 从 2 秒放宽
     expect(SIDE_TIMEOUT_MS).toBeLessThan(DB_TIMEOUT_MS);
     expect(vi.getTimerCount()).toBe(0);
   });

@@ -1,6 +1,7 @@
 // lemo-ops 的发信量规则（架构 0.38 第 12 条、15.6 第 4d 条 ①；B1 第九批从 lemo-ops-rules.test.ts 拆出）。
 // 共用的假环境在 lemo-ops-harness.ts。
 import { describe, expect, it } from 'vitest';
+import { stateKey, UNREADABLE_MIN_ROUNDS } from '../../workers/lemo-ops/src/alerts.ts';
 import { AUTH_MAIL_HOUR_LIMIT, evaluateAuthMail, parseHeartbeatReport } from '../../workers/lemo-ops/src/rules.ts';
 import { M, world } from './lemo-ops-harness.ts';
 
@@ -90,7 +91,7 @@ describe('发信量（TC-B1-119；架构 0.38 第 12 条、15.6 第 4d 条 ①�
     expect(w.inbox).toHaveLength(4);
   });
 
-  it('读不到：只报“读不到”，心跳照常检查；读不到期间不把已报的“发得太多”判成已恢复；读到后发“已恢复：读不到”', async () => {
+  it('读不到：只报“读不到”（连续 2 轮才发），心跳照常检查；读不到期间不把已报的“发得太多”判成已恢复；读到后发“已恢复：读不到”', async () => {
     const w = world();
     w.freshAll();
     w.setAuthMail({ auth_1h: 25 });
@@ -101,8 +102,14 @@ describe('发信量（TC-B1-119；架构 0.38 第 12 条、15.6 第 4d 条 ①�
     w.freshAll();
     w.setHeartbeat('push-dispatch', 6 * M);
     await w.tick();
-    expect(subj(w).slice(1).sort()).toEqual(['【柠檬记监控】推送服务（push-dispatch）停了', UNREADABLE].sort());
-    await step(w, 2);
+    // 读不到的第 1 轮：只记下、不发信；心跳那几项照常判
+    expect(subj(w).slice(1)).toEqual(['【柠檬记监控】推送服务（push-dispatch）停了']);
+    await step(w);
+    // 第 2 轮还读不到：发信，正文写明连续 2 轮才发
+    expect(subj(w).filter((s) => s === UNREADABLE)).toHaveLength(1);
+    expect(w.inbox.find((m) => m.subject === UNREADABLE)?.text).toContain('连续 2 轮（约 30 分钟）都读不到才发这封');
+    await step(w);
+    expect(subj(w).filter((s) => s === UNREADABLE)).toHaveLength(1);   // 之后几轮不重发
     expect(subj(w).filter((s) => s.includes('验证码邮件一小时内'))).toEqual([HOUR]);   // 读不到的几轮不算恢复
     w.setAuthMail({ auth_1h: 25 });
     await step(w, 2);
@@ -239,6 +246,30 @@ describe('发信量（TC-B1-119；架构 0.38 第 12 条、15.6 第 4d 条 ①�
     expect(subj(w)).toEqual([DAY, RESEND_UNREADABLE]);   // 不发任何“已恢复”
   });
 
+  it('只读不到 1 轮、下一轮自己好了：不发“读不到”、也不发“已恢复”，状态悄悄删掉；隔一轮再坏不算连续（12-17：线上单轮超时太吵）', async () => {
+    expect(UNREADABLE_MIN_ROUNDS).toBe(2);
+    expect(evaluateAuthMail(null).active.map((i) => i.minRounds)).toEqual([UNREADABLE_MIN_ROUNDS]);
+    const issues = (w: ReturnType<typeof world>) => (JSON.parse(w.kv.get(stateKey('heartbeat')) ?? '{"issues":{}}') as { issues: Record<string, unknown> }).issues;
+    const w = world();
+    w.freshAll();
+    w.setAuthMail({ auth_1h: 0 });
+    await w.tick();
+    // 坏、好、坏、好、好：每次都只有 1 轮，一封都不发
+    for (const v of ['error', { auth_1h: 0 }, 'error', { auth_1h: 0 }, { auth_1h: 0 }] as const) {
+      w.setAuthMail(v);
+      await step(w);
+    }
+    expect(w.inbox).toHaveLength(0);
+    expect(issues(w)['mail:unreadable']).toBeUndefined();
+    // 真的连续 2 轮：发一封；读回来连续 2 轮后发“已恢复”
+    w.setAuthMail('error');
+    await step(w, 2);
+    expect(subj(w)).toEqual([UNREADABLE]);
+    w.setAuthMail({ auth_1h: 0 });
+    await step(w, 2);
+    expect(subj(w)).toEqual([UNREADABLE, '【柠檬记监控】已恢复：发信量读不到']);
+  });
+
   it('auth_mail 形状不对只降级成 null（报“读不到”），不让整份返回体解析失败；多出的键忽略', async () => {
     const base = { ok: true, heartbeats: [], pending_deletions: [], long_tx: 0 };
     expect(parseHeartbeatReport(base)?.auth_mail).toBeUndefined();
@@ -255,6 +286,8 @@ describe('发信量（TC-B1-119；架构 0.38 第 12 条、15.6 第 4d 条 ①�
     w.freshAll();
     w.setAuthMail({ sent_1h: 1, sent_24h: 2 });
     await w.tick();
+    expect(subj(w)).toEqual([]);   // 第 1 轮只记下
+    await step(w);
     expect(subj(w)).toEqual([UNREADABLE]);
   });
 });

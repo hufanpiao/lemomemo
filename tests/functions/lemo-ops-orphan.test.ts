@@ -2,6 +2,7 @@
 // 共用的假环境在 lemo-ops-harness.ts（假 fetch 接真的 usage-report/core.ts）；usage-report 那一半在 usage-report-orphan.test.ts，
 // 数据库那一半在 supabase/tests/rls/27_orphan_auth_users.test.sql。
 import { describe, expect, it } from 'vitest';
+import { UNREADABLE_MIN_ROUNDS } from '../../workers/lemo-ops/src/alerts.ts';
 import { evaluateHeartbeat, evaluateOrphans, parseHeartbeatReport } from '../../workers/lemo-ops/src/rules.ts';
 import { H, M, world } from './lemo-ops-harness.ts';
 
@@ -36,7 +37,7 @@ describe('孤儿用户告警（ORPHAN-alert）', () => {
     expect(text).toContain('这些账号用不了（能收到验证码，进去没有资料），占用的那一次邀请码不会自动退回');
     expect(text).not.toMatch(/@|[0-9a-f]{8}-/);
     expect(evaluateOrphans({ count: 7, latest_age_s: 9999 }).active[0]?.title).toBe(one.active[0]?.title);   // 个数变了不算新的一件事
-    expect(evaluateOrphans(null)).toEqual({ active: [expect.objectContaining({ key: 'orphan:unreadable' })], scopes: ['orphan:unreadable'] });
+    expect(evaluateOrphans(null)).toEqual({ active: [expect.objectContaining({ key: 'orphan:unreadable', minRounds: UNREADABLE_MIN_ROUNDS })], scopes: ['orphan:unreadable'] });
   });
 
   it('没接（usage-report 不带 orphan_users）：不查，orphan: 整组进 drop；接了：两个 key 都在 scopes 里', () => {
@@ -86,12 +87,26 @@ describe('孤儿用户告警（ORPHAN-alert）', () => {
     await w.tick();
     expect(subj(w)).toEqual([ALERT]);
     w.setOrphans('error');
-    await step(w, 3);
+    await step(w);
+    expect(subj(w)).toEqual([ALERT]);   // 读不到的第 1 轮只记下
+    await step(w, 2);
     expect(subj(w)).toEqual([ALERT, UNREADABLE]);
     w.setOrphans({ count: 1, latest_at: ago(w, 2 * H) });
     await step(w, 2);
     expect(subj(w)).toContain('【柠檬记监控】已恢复：没有资料的账号数读不到');
     expect(subj(w).filter((s) => s.startsWith('【柠檬记监控】已恢复：有注册到一半'))).toEqual([]);
+  });
+
+  it('只读不到 1 轮、下一轮自己好了：不发“读不到”、也不发“已恢复”', async () => {
+    const w = world();
+    w.freshAll();
+    w.setOrphans({ count: 0, latest_at: null });
+    await w.tick();
+    w.setOrphans('error');
+    await step(w);
+    w.setOrphans({ count: 0, latest_at: null });
+    await step(w, 3);
+    expect(w.inbox).toHaveLength(0);
   });
 
   it('没接以后（orphan_users 不再出现）：留下的状态悄悄删掉，不发“已恢复”', async () => {

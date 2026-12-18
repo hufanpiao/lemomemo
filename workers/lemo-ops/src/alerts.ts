@@ -3,6 +3,8 @@
 // 规则：
 // - 新出现的事发一封；还在、离上次发信满 6 小时再发一封“仍未恢复”（额度紧时排在最后）；标题变了（用量从提醒线升到紧急线）马上发一封；
 // - **连续 2 轮正常**才发“已恢复”（时通时断不会一断一恢复地刷屏）；
+// - 个别事有自己的宽限期（Issue.minRounds）：连续出现够轮数才第一次发，没够就消失的悄悄删掉、不发“已恢复”。
+//   线上版本比对（R-270）和三项“读不到”（UNREADABLE_MIN_ROUNDS）都是 2 轮；
 // - 发出“已恢复”后这件事**冷却 6 小时**：期间出现 1 轮就消失的只记下、不发信；**连续出现 2 轮（30 分钟）及以上马上发一封“又出现了”**
 //   （K15 复审必改：不然短暂恢复后真的长时间故障要等冷却过完才知道）；
 // - **每天（UTC）最多发 20 封**（两个 cron 合计），其中 **3 封留给“监控连不上服务器”和“推送停了”**，其他告警只能用前 17 封；
@@ -23,6 +25,14 @@ export { MAIL_FAIL_KEY, type MailFail } from './mail-fail.ts';
 export const RESEND_AFTER_MS = 6 * 3600 * 1000;
 export const COOLDOWN_MS = 6 * 3600 * 1000;
 export const RECOVER_ROUNDS = 2;
+/**
+ * usage-report 旁路读取的三项“读不到”（发信量、没有资料的账号数、安全计数）连续几轮才第一次发信（Issue.minRounds）。
+ * 只坏一轮、下一轮自己好的（多半是那一次读超时）只记在状态里，不发“读不到”、也不发“已恢复”；
+ * usage-report 的函数日志照常有 <项>:timeout / :error，要查还能查。
+ */
+export const UNREADABLE_MIN_ROUNDS = 2;
+/** 上面三项“读不到”邮件正文共用的一句 */
+export const UNREADABLE_MIN_ROUNDS_LINE = `连续 ${UNREADABLE_MIN_ROUNDS} 轮（约 ${UNREADABLE_MIN_ROUNDS * 15} 分钟）都读不到才发这封；只坏一轮、下一轮自己好的只记日志、不发信。`;
 export const DAILY_MAIL_CAP = 20;
 /** 留给最要紧两类的额度：其他告警只能用前 DAILY_MAIL_CAP − RESERVED_FOR_PRIORITY 封 */
 export const RESERVED_FOR_PRIORITY = 3;
