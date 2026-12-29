@@ -131,7 +131,7 @@ export function preloadDeps(bundle: Rolldown.OutputBundle | undefined, file: str
 
 /**
  * 产物图在 generateBundle 最前面记下，Vite 改写预加载表也在 generateBundle 里、排在它后面。
- * 这个先后依赖 Vite 自己的 vite:build-import-analysis 插件的 generateBundle 不是 order: 'pre'（8.3.5 源码 dist/node/chunks/node.js:27164 是普通顺序）；
+ * 这个先后依赖 Vite 自己的 vite:build-import-analysis 插件的 generateBundle 不是 order: 'pre'（8.3.7 源码 dist/node/chunks/node.js:27114 是普通顺序）；
  * 升级 Vite 时要重新核对：要是它也改成 pre，就可能排到我们前面，get() 拿到 undefined（buildStart 清过），去重整个不生效，方向安全但首屏会涨。
  * buildStart 把 graph 清成 undefined，同一个配置连着构建也不会拿到上一次的产物图，“每次构建各用各的”不靠钩子顺序成立
  */

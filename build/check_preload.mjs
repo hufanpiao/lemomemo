@@ -4,7 +4,7 @@
 //   ② 目标块的闭包里，除了宿主已加载的那些，其余 JS 一个不少（也不多）；
 //   ③ CSS 列表和不去重时一模一样（顺序也一样）。
 // 11-16 起 App 入口块（main）只给首屏动态入口（FIRST_PAINT_DYNAMIC）列 JS（规则在 vite.config.ts 的 preloadDeps）：main 发起、目标不在首屏名单里的，② 要求一个 JS 都不列，CSS 照 ③ 核对
-// “不去重时”的表按 Vite 8.3.5 的 collectPreloadDependencies 从 manifest 重算：从目标块起深度优先，先记块自己的 JS，再走它静态引的块，最后记它的 CSS；宿主本身不算
+// “不去重时”的表按 Vite 8.3.7 的 collectPreloadDependencies 从 manifest 重算：从目标块起深度优先，先记块自己的 JS，再走它静态引的块，最后记它的 CSS；宿主本身不算
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { parseSync } from 'vite';

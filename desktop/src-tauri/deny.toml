@@ -12,15 +12,13 @@ all-features = true
 # ① 漏洞（vulnerability）一律失败，**不加任何豁免**（条件 ③）；不健全（unsound）不分直接、间接一律报；
 #    “没人维护”只对我们自己直接依赖的包报错（tauri 依赖树里没人维护的间接依赖只能等上游换）；被撤回（yanked）的版本失败。
 # ② 只按 Windows 依赖树判断（上面 [graph] targets）。按这个口径本机实测（cargo-deny 0.20.2，11-03）一条都不剩，所以 ignore 是空的：
-#    cargo audit 不分目标平台，它报的 5 条警告都只在 Linux 的 GTK / D-Bus 依赖链上，
+#    cargo audit 不分目标平台，它报的都只在 Linux 依赖链（zbus 一系；gtk 一系的 field-offset 0.3.6 被撤回）上，
 #    cargo tree --target x86_64-pc-windows-msvc -i <包> 全是 nothing to print（对照 -i webview2-com 正常打印），不进 Windows exe：
-#      RUSTSEC-2024-0370  proc-macro-error 1.0.4 没人维护（glib-macros、gtk3-macros 引入，编译期过程宏）
 #      RUSTSEC-2026-0370  zvariant 5.15.1 没人维护（zbus 一系，Linux D-Bus）
 #      RUSTSEC-2026-0371  zbus_names 4.3.5 没人维护（同上）
 #      RUSTSEC-2026-0372  zvariant_derive 5.15.1 没人维护（同上）
-#      RUSTSEC-2024-0429  glib 0.18.5 不健全（VariantStrIter；Tauri 2 在 Linux 上锁 gtk 0.18）
-#    这 5 条和 osv-scanner.toml 里 glib 的三条豁免一起在 2026-11-30 复查。以后哪条进了 Windows 依赖树，cargo deny 会报出来，
-#    那时再按“一条一个编号、附一句理由”加进 ignore（漏洞照旧不豁免）。
+#    原来还有 glib 0.18.5、proc-macro-error 1.0.4 两条，12-28 升 tauri 2.13.1（gtk 0.19、glib 0.22）后锁文件里已经没有。
+#    以后哪条进了 Windows 依赖树，cargo deny 会报出来，那时再按“一条一个编号、附一句理由”加进 ignore（漏洞照旧不豁免）。
 unmaintained = "workspace"
 unsound = "all"
 yanked = "deny"

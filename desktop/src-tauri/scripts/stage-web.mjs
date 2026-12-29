@@ -86,14 +86,14 @@ export function skipped(r) {
 }
 
 /**
- * 安装包里允许的后缀（白名单，B6-exe 代码审查 M4、安全审查 F5-3 ①）。Tauri 2.12.5 的资源协议只给 .html 注入 CSP；
- * MIME 先按文件头嗅探（tauri-utils mime_type.rs 的 infer::get，.svg 除外），嗅探不出就按后缀，**后缀表里没有的一律当 text/html**——
- * png、ico、woff2、webmanifest 都不在那张表里。所以：
+ * 安装包里允许的后缀（白名单，B6-exe 代码审查 M4、安全审查 F5-3 ①）。Tauri 2.13.1 的资源协议只给 .html 注入 CSP；
+ * MIME（tauri-utils 2.11.1 mime_type.rs，12-28 升级时核过）：文本类后缀（js、css、json、svg、txt、html 等）直接按后缀定；其余先按文件头
+ * 嗅探（infer::get），嗅探不出再按后缀，**后缀表里没有的一律当 text/html**——png、woff2、webmanifest 都不在那张表里。所以：
  * • .html 只许 PAGES 名单里的（planPages）；
- * • .js .css .json .svg .txt 在 Tauri 的后缀表里，但嗅探在前：.js、.css、.txt 开头不许是 <（checkTextAsset，F5-6）；
- *   .txt 只有开源许可清单 licenses.txt（R-410，tauri-utils 2.10.2 后缀表 txt → text/plain）；
+ * • .js .css .json .svg .txt 现在按后缀定，不再先嗅探（2.10.2 以前是嗅探在前）；.js、.css、.txt 开头不许是 < 的检查照留（checkTextAsset，F5-6）；
+ *   .txt 只有开源许可清单 licenses.txt（R-410，后缀表 txt → text/plain）；
  *   .svg 另查内容（checkSvg）；.json 也要能解析（checkJsonAsset）；
- * • .png .ico .woff2 靠文件头嗅探才不被当成 HTML：文件头必须对得上（checkMagic）；
+ * • .png .woff2 靠文件头嗅探才不被当成 HTML，.ico 嗅探不出时按后缀定：文件头都必须对得上（checkMagic）；
  * • .webmanifest 嗅探不出、后缀表里也没有，Tauri 会当 text/html 返回：必须能按 JSON 解析，而且不许出现 <（checkJsonAsset）。
  * • .wasm（只有 Rive 运行库，见 skipped）靠文件头嗅探成 application/wasm：文件头必须对得上（checkMagic）；
  * • .riv（吉祥物素材）嗅探不出、后缀表里也没有，Tauri 会当 text/html 返回；只被 fetch 按字节读，不会当页面打开：文件头必须是 RIVE（checkMagic）。
@@ -165,8 +165,9 @@ export function checkJsonAsset(p, input) {
 }
 
 /**
- * .js、.css、.txt：去掉开头的空白（含 BOM）以后，第一个字符不许是 <（安全审查 F5-6）。Tauri 先按内容嗅探 MIME（infer::get），
- * 以 <!--、<script、<html 之类开头的文件会被当成 text/html 返回，而且不带 CSP（CSP 只注入进 PAGES 名单里的页面）。返回原因或 null
+ * .js、.css、.txt：去掉开头的空白（含 BOM）以后，第一个字符不许是 <（安全审查 F5-6）。tauri-utils 2.10.2 以前先按内容嗅探
+ * MIME（infer::get），以 <!--、<script、<html 之类开头的文件会被当成 text/html 返回，而且不带 CSP（CSP 只注入进 PAGES 名单里的页面）；
+ * 2.11.1 起文本类按后缀定，这条检查作为多一层防护保留。返回原因或 null
  */
 export function checkTextAsset(p, input) {
   const ext = extOf(p);

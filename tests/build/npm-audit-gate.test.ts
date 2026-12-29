@@ -27,9 +27,10 @@ describe('npm audit 关口', () => {
     expect(blocked(noId, new Map([['GHSA-fc5q-39xc-vjpf', '2099-01-01']]), '2026-11-18')).toHaveLength(1);
   });
 
-  it('读得出仓库里真的 osv-scanner.toml：picomatch 这条在，到期日 2026-12-18', () => {
-    const m = ignoresOf(readFileSync('osv-scanner.toml', 'utf8'));
-    expect(m.get('GHSA-fc5q-39xc-vjpf')).toBe('2026-12-18');
-    expect(m.size).toBeGreaterThan(5);
+  it('读得出仓库里真的 osv-scanner.toml：每个 [[IgnoredVulns]] 都读到编号和到期日；xlsx 那条在', () => {
+    const text = readFileSync('osv-scanner.toml', 'utf8');
+    const m = ignoresOf(text);
+    expect(m.get('GHSA-4r6h-8v6p-xvw6')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(m.size).toBe(text.match(/^\[\[IgnoredVulns\]\]/gm)?.length);
   });
 });

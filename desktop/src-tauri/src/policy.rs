@@ -54,7 +54,7 @@ impl Win {
 
 /// 每个窗口能打开的确切路径（代码审查 M1、安全审查 X-2）。
 /// Tauri 取页面时会先百分号解码、去掉末尾斜杠，找不到再试 `<路径>.html`、`<路径>/index.html`
-/// （tauri-2.12.5 manager/mod.rs get_asset），所以不能按前缀判断：`/app/auth`、`/app/%61uth/index.html` 都会拿到登录页。
+/// （tauri-2.13.1 manager/mod.rs get_asset，12-28 升级时核过），所以不能按前缀判断：`/app/auth`、`/app/%61uth/index.html` 都会拿到登录页。
 /// 这里只认原样相等的几个路径，路径里有 `%` 一律拒（本地页面的路径没有要编码的字符）。
 const MAIN_PATHS: [&str; 2] = ["/app/", "/app/index.html"];
 const AUTH_PATHS: [&str; 2] = ["/app/auth/", "/app/auth/index.html"];
