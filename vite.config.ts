@@ -68,10 +68,20 @@ export const LAZY_GROUPS = {
     'src/kit/hooks/useReadonly.ts',
     // useReadonly 的出错条时长 TOAST_MS（11-20 出错条统一 5 秒）：只有一个常量，跟它同一块
     'shared/logic/toast.ts',
+    // 12-30 升 rolldown 1.2.19 后首屏 150.3 KB 超线（见下面 FRAMEWORK_GROUP），再并几个零点几 KB 的（fnv 只跟着 project-color 走）
+    'shared/i18n/title-compare.ts',
+    'shared/logic/project-categories-data.ts',
+    'shared/logic/project-color.ts',
+    'shared/core/fnv.ts',
   ],
 } as const satisfies Record<string, readonly string[]>;
 const pathRe = (mods: readonly string[]): RegExp => new RegExp(`[\\\\/](${mods.map((m) => m.replace(/[.]/g, '\\.').replace(/\//g, '[\\\\/]')).join('|')})$`);
 const LAZY_GROUP_RES = Object.entries(LAZY_GROUPS).map(([name, mods]) => ({ name, re: pathRe(mods) }));
+/**
+ * react、react-dom、scheduler 固定在一块（两个入口首屏都要下载，块名照旧叫 client）。rolldown 1.2.16 起，打包公共代码只放进每个用到它的入口都会加载的块，
+ * 放不进就单独成一块（rolldown-runtime，约 0.4 KB，躲不开），react 本体也被分到 doc-locale 那块；合在一起压缩得更小，首屏省约 0.3 KB（12-30 实测）
+ */
+const FRAMEWORK_GROUP = { name: 'client', test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/, includeDependenciesRecursively: false };
 /** 模块属于哪个懒加载共用组（名单里的才有），不属于回 undefined */
 export const lazyGroupOf = (id: string): string | undefined => LAZY_GROUP_RES.find((g) => g.re.test(id))?.name;
 
@@ -194,7 +204,7 @@ export default defineConfig(({ mode }) => {
       assetsInlineLimit: 0,
       rollupOptions: {
         treeshake: { moduleSideEffects: PURE_REEXPORT_RULES },
-        output: { codeSplitting: { groups: LAZY_GROUP_RES.map(({ name, re }) => ({ name, test: re, includeDependenciesRecursively: false })) } },
+        output: { codeSplitting: { groups: [FRAMEWORK_GROUP, ...LAZY_GROUP_RES.map(({ name, re }) => ({ name, test: re, includeDependenciesRecursively: false }))] } },
         input: {
           main: resolve(root, 'src/index.html'),
           auth: resolve(root, 'src/auth/index.html'),
